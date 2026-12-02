@@ -17,7 +17,7 @@ import evening from './view-evening.js';
 import settings, { openMenu } from './view-settings.js';
 import welcome, { openWelcome } from './view-welcome.js';
 
-const VERSION = '3.3.2';
+const VERSION = '3.3.3';
 
 const VIEWS = { home, morning, tasks, gear, deck, tools, stats, ideas };
 const TABS = [
@@ -397,30 +397,64 @@ function trackKeyboard() {
   const vv = window.visualViewport;
   if (!vv) return;
   const root = document.documentElement;
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   // Клавіатура буває лише тоді, коли пишете в поле. Без поля у фокусі будь-які «залишки» розмірів —
-  // хибні: iOS після згортання застосунку чи клавіатури інколи віддає старі або нульові розміри,
-  // і тоді панель «Нова справа» відʼїжджала за край, лишаючи на екрані тільки розмитий фон.
+  // хибні: iOS після згортання застосунку чи клавіатури інколи віддає старі або нульові розміри.
   const editing = () => !!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select');
+  // Повна висота екрана без клавіатури — окремо для книжкової й альбомної ширини.
+  // iOS 26 у застосунку з домашнього екрана після клавіатури інколи «забуває» повернути висоту:
+  // сторінку видно на весь екран, а нижня панель лишається там, де була над клавіатурою.
+  // Тоді панель (і повідомлення, і нижні вікна) опускаємо на справжній низ, і пробуємо «розбудити» iOS.
+  const full = new Map();
+  let stuckTimer = 0, nudgedAt = -1e9, nudges = 0, scrolledAt = -1e9;
+  // «Розбудити» — непомітна прокрутка на 1 пікс. і назад. Не більше двох спроб за раз
+  // і ніколи під час вашої прокрутки, щоб не зупиняти її.
+  const nudge = () => {
+    const t = performance.now();
+    if (nudges >= 2 || t - nudgedAt < 1500 || t - scrolledAt < 800 || root.classList.contains('modal-open')) return;
+    nudges++;
+    nudgedAt = t;
+    const y = window.scrollY;
+    window.scrollTo(window.scrollX, y > 0 ? y - 1 : y + 1);
+    requestAnimationFrame(() => window.scrollTo(window.scrollX, y));
+  };
   const set = () => {
     const H = window.innerHeight;
     const pinched = vv.scale > 1.01; // збільшення пальцями — не клавіатура
+    const ed = editing();
+    if (!ed && !pinched) full.set(window.innerWidth, Math.max(full.get(window.innerWidth) || 0, H));
+    const F = full.get(window.innerWidth) || H;
+    const short = Math.max(0, F - H);
+    const stuck = standalone && !ed && !pinched && short > 80 && short < F * 0.6;
     let top = Math.max(0, Math.round(vv.offsetTop));
     let h = Math.round(vv.height);
-    const sane = !pinched && editing() && h >= 160 && h <= H + 1 && top <= H - 160;
-    if (!sane) { top = 0; h = H; }
+    const sane = !pinched && ed && h >= 160 && h <= H + 1 && top <= H - 160;
+    if (!sane) { top = 0; h = stuck ? F : H; }
     const kb = sane ? Math.min(H - 160, Math.max(0, Math.round(H - vv.height - vv.offsetTop))) : 0;
     root.style.setProperty('--kb', `${kb}px`);
     root.style.setProperty('--vvt', `${top}px`);
     root.style.setProperty('--vvh', `${h}px`);
-    const open = sane && H - h > 80;
+    root.style.setProperty('--vpg', `${stuck ? short : 0}px`);
+    // Клавіатура відкрита: видима частина менша за сторінку або сама сторінка стиснулась (iOS 26).
+    const open = sane && (H - h > 80 || short > 80);
     root.classList.toggle('kb-open', open);
     if (open) requestAnimationFrame(revealFocused);
+    if (stuck) {
+      nudge();
+      if (!stuckTimer) stuckTimer = setInterval(set, 1000);
+    } else {
+      nudges = 0;
+      if (stuckTimer) { clearInterval(stuckTimer); stuckTimer = 0; }
+    }
   };
   // Повторна звірка: клавіатура зʼявляється й ховається з анімацією, а iOS не завжди повідомляє про кінець.
   const settle = () => { set(); setTimeout(set, 120); setTimeout(set, 450); };
+  let raf = 0;
+  const soon = () => { scrolledAt = performance.now(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; set(); }); };
   vv.addEventListener('resize', set);
   vv.addEventListener('scroll', set);
   addEventListener('resize', set);
+  addEventListener('scroll', soon, { passive: true });
   addEventListener('orientationchange', settle);
   addEventListener('pageshow', settle);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) settle(); });
@@ -431,7 +465,7 @@ function trackKeyboard() {
     setTimeout(revealFocused, 360);
   });
   // Перехід між полями — спершу focusout, одразу focusin: звіряємо трохи згодом, щоб панель не смикалась.
-  document.addEventListener('focusout', () => { setTimeout(set, 60); setTimeout(set, 450); });
+  document.addEventListener('focusout', () => { setTimeout(set, 60); setTimeout(set, 450); setTimeout(set, 900); });
   set();
 }
 

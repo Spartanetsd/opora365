@@ -195,7 +195,7 @@ html.kbd :is(.row, .row-main, .cl-item, .ev-opt, .sc-step):focus-visible { outli
 
 /* Тихе світло режиму дня для сторінок без зображення */
 .ambient {
-  position: fixed; inset: 0; pointer-events: none;
+  position: fixed; inset: 0 0 calc(0px - var(--vpg, 0px)) 0; pointer-events: none;
   background: radial-gradient(110% 46% at 50% -8%, rgba(var(--mode-rgb), .16), transparent 70%);
   transition: opacity var(--d3) var(--ease);
 }
@@ -314,7 +314,8 @@ html.kbd :is(.row, .row-main, .cl-item, .ev-opt, .sc-step):focus-visible { outli
 .tabbar {
   position: fixed;
   left: max(16px, var(--safe-l)); right: max(16px, var(--safe-r));
-  bottom: var(--tab-gap);
+  /* --vpg: на скільки iOS «забув» повернути висоту після клавіатури — панель усе одно внизу екрана */
+  bottom: calc(var(--tab-gap) - var(--vpg, 0px));
   max-width: 460px; margin: 0 auto;
   height: var(--tab-h);
   display: grid; grid-template-columns: repeat(4, 1fr);
@@ -1010,7 +1011,7 @@ dialog { color: var(--text); }
   --surface: var(--surface-2);
   position: fixed;
   /* Над клавіатурою, але ніколи не за верхнім краєм: щонайменше 240 пікс. панелі завжди на екрані */
-  inset: auto 0 min(var(--kb, 0px), calc(100% - 240px)) 0;
+  inset: auto 0 calc(min(var(--kb, 0px), calc(100% - 240px)) - var(--vpg, 0px)) 0;
   width: min(100%, 620px);
   max-width: 100%;
   /* Не вища за видиму частину екрана над клавіатурою: заголовок і поле завжди на виду */
@@ -1193,7 +1194,7 @@ html.kb-open .scr-foot { bottom: -12px; padding-bottom: 12px; }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--tab-h) + var(--tab-gap) + 12px + var(--kb));
+  bottom: calc(var(--tab-h) + var(--tab-gap) + 12px + var(--kb) - var(--vpg, 0px));
   transform: translate(-50%, 16px);
   display: flex; align-items: center; gap: 10px;
   width: max-content; max-width: calc(100% - 32px);
@@ -1207,7 +1208,7 @@ html.kb-open .scr-foot { bottom: -12px; padding-bottom: 12px; }
   opacity: 0; pointer-events: none;
   transition: opacity var(--d1), transform var(--d3) var(--ease);
 }
-html.modal-open .toast { bottom: calc(var(--safe-b) + 18px + var(--kb)); }
+html.modal-open .toast { bottom: calc(var(--safe-b) + 18px + var(--kb) - var(--vpg, 0px)); }
 /* Повідомлення не перехоплює дотики: під ним можна натиснути кнопку; активна лише його власна кнопка. */
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: none; }
 .toast.show .toast-btn { pointer-events: auto; }
